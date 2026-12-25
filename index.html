@@ -26,6 +26,8 @@ text.a.on{clip-path:inset(-30% 0 -30% 0)}
 footer{background:#fff;border-radius:12px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #seek{flex:1;min-width:150px;direction:ltr;accent-color:var(--green)}
 #msg{width:100%;font-size:14px;color:var(--red)}
+#syncBox{display:flex;align-items:center;gap:4px;background:#f0f4f1;padding:4px 8px;border-radius:8px;font-size:13px}
+#syncBox button{padding:4px 8px;font-size:12px;background:#fff}
 #quizBtn{position:absolute;bottom:12px;left:12px;background:var(--green);color:#fff}
 #quiz{position:absolute;inset:0;background:#fff;overflow:auto;padding:20px}
 #quiz button{display:block;width:100%;margin:8px 0;text-align:right}
@@ -53,13 +55,23 @@ footer{background:#fff;border-radius:12px;padding:8px 12px;display:flex;flex-wra
 <select id="speed" aria-label="السرعة"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
 <button id="prev">السابق</button>
 <button id="next">التالي</button>
+<div id="syncBox" title="تعديل تزامن الصور مع الصوت">
+  <span>السبورة:</span>
+  <button id="delayMinus">-5ث</button>
+  <strong id="delayVal">0ث</strong>
+  <button id="delayPlus">+5ث</button>
+</div>
 <div id="msg" hidden>ملف lesson.mp3 غير موجود بجوار الصفحة. السبورة تعمل الآن بدون صوت.</div>
 </footer>
 <audio id="audio" src="lesson.mp3" preload="metadata"></audio>
 <script>
 /* ====== عدّل بداية كل مشهد هنا (بالثواني) ====== */
-const TIMES = [0, 30, 65, 110, 150, 190, 235, 275, 320, 360, 405, 450];
-const END = 490; // يُستخدم فقط إذا لم يوجد ملف الصوت
+// تم توزيع الأوقات لتناسب مدة الصوت (9:13 = 553 ثانية) مع تأخير شريحة لون الأزهار إلى ما بعد 2:25
+const TIMES = [0, 42, 85, 148, 195, 240, 290, 340, 390, 435, 480, 515];
+const END = 553;
+
+// متغير الإزاحة الزمنية: إذا كانت الصور تسبق الصوت بـ 10 ثوانٍ، غيّر الرقم إلى 10
+let DELAY = 0; 
 
 const INK='#1d2b36',G='#2e8b4a',R='#c8344a',B='#2459a9',Y='#e3a812',W='#ffffff';
 const $=id=>document.getElementById(id), svg=$('svg');
@@ -164,26 +176,29 @@ const SCENES=[
 const audio=$('audio');
 let noAudio=false,t=0,playing=false,last=0,cur=-1,items=[],full=true;
 const dur=()=>!noAudio&&audio.duration?audio.duration:END;
+// حساب وقت السبورة مع تطبيق الإزاحة الزمنية DELAY
+const boardTime=()=>Math.max(0, t - DELAY);
 const sceneAt=s=>Math.max(0,TIMES.findLastIndex(v=>s>=v-0.05));
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
 SCENES.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[0];b.onclick=()=>go(i);$('nav').appendChild(b)});
 
 function render(){
-  const i=sceneAt(t);
+  const bt=boardTime();
+  const i=sceneAt(bt);
   if(i!==cur){
     cur=i;svg.textContent='';SCENES[i][1]();items=[...svg.querySelectorAll('.a')];
     $('nav').querySelectorAll('button').forEach((b,n)=>b.classList.toggle('cur',n===i));
     svg.getBoundingClientRect();
   }
-  // تظهر العناصر بالترتيب خلال أول 80% من مدة المشهد
-  const len=Math.max(1,(TIMES[i+1]??dur())-TIMES[i]), p=(t-TIMES[i])/(len*0.8);
+  const len=Math.max(1,(TIMES[i+1]??dur())-TIMES[i]), p=(bt-TIMES[i])/(len*0.8);
   items.forEach((e,n)=>e.classList.toggle('on',full||p>=n/items.length));
   $('seek').max=dur();$('seek').value=t;$('time').textContent=fmt(t)+' / '+fmt(dur());
   $('quizBtn').hidden=i!==SCENES.length-1;
+  $('delayVal').textContent=(DELAY>0?'+':'')+DELAY+'ث';
 }
 function seek(s){t=Math.min(Math.max(0,s),dur());if(!noAudio)audio.currentTime=t;$('quiz').hidden=true;render()}
-function go(i){i=Math.min(Math.max(0,i),SCENES.length-1);full=!playing;seek(TIMES[i])}
+function go(i){i=Math.min(Math.max(0,i),SCENES.length-1);full=!playing;seek(TIMES[i]+DELAY)}
 function setPlaying(v){playing=v;$('play').textContent=v?'إيقاف':'تشغيل';if(v){full=false;last=performance.now()}}
 function useSilent(){noAudio=true;$('msg').hidden=false}
 audio.onerror=useSilent;
@@ -198,6 +213,9 @@ $('back').onclick=()=>seek(t-10);$('fwd').onclick=()=>seek(t+10);
 $('seek').oninput=e=>{full=false;seek(+e.target.value)};
 $('speed').onchange=e=>audio.playbackRate=+e.target.value;
 $('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+$('delayPlus').onclick=()=>{DELAY+=5;full=false;render()};
+$('delayMinus').onclick=()=>{DELAY-=5;full=false;render()};
+
 (function loop(now){
   if(playing){
     t=noAudio?Math.min(END,t+(now-last)/1000*$('speed').value):audio.currentTime;
