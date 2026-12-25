@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قانون مندل الأول</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--wall:#1f4e46;--board:#fff;--ink:#1d2b36;--green:#2e8b4a;--red:#c8344a;--blue:#2459a9;--yellow:#e3a812}
+*{box-sizing:border-box;margin:0}
+body{font-family:Tajawal,Tahoma,sans-serif;background:var(--wall);color:var(--ink);height:100vh;display:flex;flex-direction:column;gap:10px;padding:10px}
+main{flex:1;display:flex;gap:10px;min-height:0}
+nav{width:215px;overflow:auto;color:#fff}
+h1{font-size:20px;margin-bottom:10px}
+button,select{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:#e8efe9;color:var(--ink)}
+:focus-visible{outline:3px solid var(--yellow)}
+nav button{display:block;width:100%;text-align:right;background:none;color:#fff;margin-bottom:2px}
+nav button.cur{background:#fff;color:var(--ink);font-weight:800}
+#board{flex:1;position:relative;background:var(--board);border:10px solid #c9ced3;border-radius:14px;min-height:0;min-width:0}
+svg{width:100%;height:100%;display:block}
+.a{opacity:0;transition:opacity .4s,clip-path 1.1s,stroke-dashoffset 1s}
+text.a{clip-path:inset(-30% 0 -30% 100%)}
+.draw{stroke-dasharray:1;stroke-dashoffset:1}
+.a.on{opacity:1;stroke-dashoffset:0}
+text.a.on{clip-path:inset(-30% 0 -30% 0)}
+footer{background:#fff;border-radius:12px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#seek{flex:1;min-width:150px;direction:ltr;accent-color:var(--green)}
+#msg{width:100%;font-size:14px;color:var(--red)}
+#quizBtn{position:absolute;bottom:12px;left:12px;background:var(--green);color:#fff}
+#quiz{position:absolute;inset:0;background:#fff;overflow:auto;padding:20px}
+#quiz button{display:block;width:100%;margin:8px 0;text-align:right}
+#quiz .ok{background:#bfe8c8}#quiz .no{background:#f6c4cb}
+[hidden]{display:none!important}
+@media(max-width:700px){body{height:100dvh}main{flex-direction:column}nav{width:auto;display:flex;gap:4px;flex:none}nav h1{display:none}nav button{white-space:nowrap;width:auto}}
+@media(prefers-reduced-motion:reduce){.a{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<nav id="nav"><h1>قانون مندل الأول</h1></nav>
+<section id="board">
+<svg id="svg" viewBox="0 0 1000 560" role="img" aria-label="السبورة"></svg>
+<button id="quizBtn" hidden>ابدأ الاختبار القصير</button>
+<div id="quiz" hidden></div>
+</section>
+</main>
+<footer>
+<button id="play">تشغيل</button>
+<button id="back">ترجيع 10 ث</button>
+<button id="fwd">تقديم 10 ث</button>
+<input id="seek" type="range" min="0" value="0" step="0.1" aria-label="موضع الصوت">
+<span id="time"></span>
+<select id="speed" aria-label="السرعة"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
+<button id="prev">السابق</button>
+<button id="next">التالي</button>
+<div id="msg" hidden>ملف lesson.mp3 غير موجود بجوار الصفحة. السبورة تعمل الآن بدون صوت.</div>
+</footer>
+<audio id="audio" src="lesson.mp3" preload="metadata"></audio>
+<script>
+/* ====== عدّل بداية كل مشهد هنا (بالثواني) ====== */
+const TIMES = [0, 30, 65, 110, 150, 190, 235, 275, 320, 360, 405, 450];
+const END = 490; // يُستخدم فقط إذا لم يوجد ملف الصوت
+
+const INK='#1d2b36',G='#2e8b4a',R='#c8344a',B='#2459a9',Y='#e3a812',W='#ffffff';
+const $=id=>document.getElementById(id), svg=$('svg');
+
+/* أدوات الرسم */
+function el(tag,attr,parent=svg){
+  const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const k in attr) e.setAttribute(k,attr[k]);
+  parent.appendChild(e); return e;
+}
+function T(x,y,s,size=32,color=INK){
+  el('text',{x,y,'font-size':size,fill:color,'text-anchor':'middle','font-weight':800,class:'a',direction:/[\u0600-\u06FF]/.test(s)?'rtl':'ltr'}).textContent=s;
+}
+function L(x1,y1,x2,y2,c=INK){el('path',{d:`M${x1} ${y1}L${x2} ${y2}`,stroke:c,'stroke-width':4,'stroke-linecap':'round',pathLength:1,class:'a draw'})}
+function plant(x,y,tall,flower=R,label=''){ // y = مستوى الأرض
+  const g=el('g',{class:'a'}), h=tall?120:55;
+  el('path',{d:`M${x} ${y}q-10 ${-h/2} 0 ${-h}`,stroke:G,'stroke-width':6,fill:'none'},g);
+  for(let i=25;i<h;i+=30) for(const s of [-1,1]) el('ellipse',{cx:x+s*17-4,cy:y-i,rx:15,ry:7,fill:G},g);
+  el('circle',{cx:x,cy:y-h-8,r:13,fill:flower,stroke:INK,'stroke-width':2},g);
+  if(label) T(x,y+34,label,26);
+}
+function seed(x,y,c,label){el('circle',{cx:x,cy:y,r:34,fill:c,stroke:INK,'stroke-width':3,class:'a'}); if(label) T(x,y+70,label,26)}
+function gamete(x,y,s,c=B){el('circle',{cx:x,cy:y,r:30,fill:'#eef4ff',stroke:c,'stroke-width':3,class:'a'});T(x,y+11,s,32,c)}
+function cross(y1,y2){L(700,y1,500,y1+45);L(300,y1,500,y1+45);L(500,y1+45,500,y2)}
+
+/* ====== المشاهد ====== */
+const SCENES=[
+['السلالات النقية',()=>{
+  T(500,60,'أولاً: الحصول على سلالات نقية',40,B);
+  T(500,120,'تلقيح ذاتي لنبات البازلاء لفترة طويلة',30);
+  plant(720,370,1,R,'سلالة نقية طويلة');plant(280,370,0,R,'سلالة نقية قصيرة');
+  T(500,480,'سلالة نقية لكل صفة وللصفة المضادة لها',32,G)}],
+['تلقيح الآباء (الطول)',()=>{
+  T(500,50,'تلقيح خلطي بين سلالتين نقيتين',38,B);
+  plant(720,240,1,R,'طويل P1');T(500,210,'×',56,R);plant(280,240,0,R,'قصير P2');
+  cross(285,360);plant(500,500,1,R,'الجيل الأول: كلها طويلة الساق');
+  T(170,450,'اختفت صفة القصر',30,R)}],
+['الجيل الثاني (3:1)',()=>{
+  T(500,50,'تلقيح ذاتي للجيل الأول',38,B);
+  plant(640,230,1,R,'طويل');T(500,200,'×',56,R);plant(360,230,1,R,'طويل');
+  L(500,275,500,320);
+  [800,600,400].forEach(x=>plant(x,465,1,R,'طويل'));plant(200,465,0,R,'قصير');
+  T(500,545,'3 طويل : 1 قصير ← 75 من كل 100 طويلة و25 قصيرة',30,G)}],
+['لون الأزهار: الجيل الأول',()=>{
+  T(500,50,'صفة لون الأزهار',40,B);
+  plant(720,240,1,R,'أحمر الأزهار P1');T(500,200,'×',56);plant(280,240,1,W,'أبيض الأزهار P2');
+  cross(285,360);plant(500,500,1,R,'الجيل الأول: كلها حمراء');
+  T(180,440,'أين اختفى اللون الأبيض؟',30,R)}],
+['لون الأزهار: الجيل الثاني',()=>{
+  T(500,50,'تلقيح ذاتي للجيل الأول',38,B);
+  plant(640,230,1,R,'أحمر');T(500,200,'×',56);plant(360,230,1,R,'أحمر');
+  L(500,275,500,320);
+  [800,600,400].forEach(x=>plant(x,465,1,R,'أحمر'));plant(200,465,1,W,'أبيض');
+  T(500,545,'75 حمراء : 25 بيضاء',32,G)}],
+['لون البذور',()=>{
+  T(500,50,'صفة لون البذور',40,B);
+  seed(700,130,Y,'أصفر P1');T(500,145,'×',56);seed(300,130,G,'أخضر P2');
+  L(500,190,500,230);seed(500,275,Y,'الجيل الأول: كلها صفراء');
+  [720,580,440].forEach(x=>seed(x,430,Y));seed(280,430,G);
+  T(500,510,'الجيل الثاني: 3 صفراء : 1 خضراء',32,G);
+  T(500,550,'تصحيح علمي: اللون الأصفر هو السائد في بذور البازلاء',22,R)}],
+['تحليل النتائج',()=>{
+  T(500,80,'مندل يحلل النتائج',44,B);
+  T(500,190,'لماذا تختفي صفة في الجيل الأول؟',36);
+  T(500,270,'ولماذا تظهر مرة أخرى في الجيل الثاني بنسبة قليلة؟',36);
+  L(650,310,350,310,Y);
+  T(500,390,'القصر  •  الأزهار البيضاء  •  البذور الخضراء',32,R)}],
+['رموز الصفات',()=>{
+  T(500,60,'كل صفة يمثلها حرفان',40,B);
+  plant(720,330,1,R,'طويل الساق');T(720,440,'TT',60,G);
+  plant(280,330,0,R,'قصير الساق');T(280,440,'tt',60,R);
+  T(500,520,'حرف كبير للصفة، وحرف صغير للصفة المضادة',28)}],
+['الأمشاج والإخصاب',()=>{
+  T(500,50,'المشيج يحمل نصف المادة الوراثية',36,B);
+  T(720,130,'TT',52,G);T(280,130,'tt',52,R);
+  L(720,155,720,215);L(280,155,280,215);
+  gamete(720,250,'T',G);gamete(280,250,'t',R);
+  L(690,275,530,375);L(310,275,470,375);
+  T(500,425,'Tt',64);T(500,480,'اللاقحة (الزيجوت)',28);
+  T(500,535,'الجيل الأول: كله طويل الساق',32,G)}],
+['أمشاج الجيل الأول',()=>{
+  T(500,60,'تلقيح ذاتي: Tt × Tt',42,B);
+  [720,280].forEach(x=>{T(x,160,'Tt',56);L(x,185,x-65,285);L(x,185,x+65,285);gamete(x-70,320,'T',G);gamete(x+70,320,'t',R)});
+  T(500,450,'ينفصل العاملان عند تكوين الأمشاج',34);
+  T(500,510,'كل فرد يعطي نوعين من الأمشاج',30,G)}],
+['مربع الاحتمالات',()=>{
+  T(500,40,'توزيع الأمشاج',36,B);
+  [220,340,460].forEach(y=>L(320,y,680,y));[320,500,680].forEach(x=>L(x,220,x,460));
+  gamete(590,170,'T',G);gamete(410,170,'t',R);gamete(740,280,'T',G);gamete(740,400,'t',R);
+  T(590,295,'TT',48,G);T(410,295,'Tt',48,G);T(590,415,'Tt',48,G);T(410,415,'tt',48,R);
+  T(500,510,'3 طويل : 1 قصير',36);T(500,550,'التراكيب: 1 TT : 2 Tt : 1 tt',24,B)}],
+['الخلاصة: القانون الأول',()=>{
+  T(500,80,'قانون مندل الأول (انعزال العوامل)',42,B);
+  T(500,190,'كل صفة وراثية يتحكم فيها زوج من العوامل',34);
+  T(500,260,'ينفصل العاملان عن بعضهما عند تكوين الأمشاج',34);
+  T(500,330,'فيحمل كل مشيج عاملاً واحداً فقط',34);
+  L(700,370,300,370,Y);
+  T(500,440,'العوامل تعود أزواجاً عند الإخصاب',32,G)}]
+];
+
+/* ====== التشغيل والتزامن ====== */
+const audio=$('audio');
+let noAudio=false,t=0,playing=false,last=0,cur=-1,items=[],full=true;
+const dur=()=>!noAudio&&audio.duration?audio.duration:END;
+const sceneAt=s=>Math.max(0,TIMES.findLastIndex(v=>s>=v-0.05));
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+SCENES.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[0];b.onclick=()=>go(i);$('nav').appendChild(b)});
+
+function render(){
+  const i=sceneAt(t);
+  if(i!==cur){
+    cur=i;svg.textContent='';SCENES[i][1]();items=[...svg.querySelectorAll('.a')];
+    $('nav').querySelectorAll('button').forEach((b,n)=>b.classList.toggle('cur',n===i));
+    svg.getBoundingClientRect();
+  }
+  // تظهر العناصر بالترتيب خلال أول 80% من مدة المشهد
+  const len=Math.max(1,(TIMES[i+1]??dur())-TIMES[i]), p=(t-TIMES[i])/(len*0.8);
+  items.forEach((e,n)=>e.classList.toggle('on',full||p>=n/items.length));
+  $('seek').max=dur();$('seek').value=t;$('time').textContent=fmt(t)+' / '+fmt(dur());
+  $('quizBtn').hidden=i!==SCENES.length-1;
+}
+function seek(s){t=Math.min(Math.max(0,s),dur());if(!noAudio)audio.currentTime=t;$('quiz').hidden=true;render()}
+function go(i){i=Math.min(Math.max(0,i),SCENES.length-1);full=!playing;seek(TIMES[i])}
+function setPlaying(v){playing=v;$('play').textContent=v?'إيقاف':'تشغيل';if(v){full=false;last=performance.now()}}
+function useSilent(){noAudio=true;$('msg').hidden=false}
+audio.onerror=useSilent;
+audio.onplay=()=>setPlaying(true);audio.onpause=()=>setPlaying(false);
+audio.onloadedmetadata=render;
+$('play').onclick=()=>{
+  $('quiz').hidden=true;
+  if(noAudio){if(!playing&&t>=END)seek(0);setPlaying(!playing)}
+  else audio.paused?audio.play().catch(()=>{useSilent();setPlaying(true)}):audio.pause();
+};
+$('back').onclick=()=>seek(t-10);$('fwd').onclick=()=>seek(t+10);
+$('seek').oninput=e=>{full=false;seek(+e.target.value)};
+$('speed').onchange=e=>audio.playbackRate=+e.target.value;
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+(function loop(now){
+  if(playing){
+    t=noAudio?Math.min(END,t+(now-last)/1000*$('speed').value):audio.currentTime;
+    last=now;render();if(noAudio&&t>=END)setPlaying(false);
+  }
+  requestAnimationFrame(loop);
+})(0);
+
+/* ====== الاختبار (الإجابة الصحيحة هي الأولى ثم تُخلط) ====== */
+const QUIZ=[
+['لماذا استخدم مندل التلقيح الذاتي لفترة طويلة أولاً؟',['للحصول على سلالات نقية','لإنتاج صفات جديدة','لزيادة طول النبات']],
+['ما ناتج الجيل الأول من تزاوج TT × tt؟',['كله Tt طويل','نصفه طويل ونصفه قصير','كله tt قصير']],
+['ما نسبة الطويل إلى القصير في الجيل الثاني؟',['3 : 1','1 : 1','2 : 1']],
+['كم عاملاً للصفة يحمل المشيج الواحد؟',['عاملاً واحداً','عاملين','أربعة عوامل']],
+['ما أمشاج نبات تركيبه Tt؟',['T و t','Tt فقط','TT و tt']]
+];
+let q=0,score=0;
+function showQuiz(){
+  const box=$('quiz');box.hidden=false;box.textContent='';
+  const add=(tag,text)=>{const e=box.appendChild(document.createElement(tag));e.textContent=text;return e};
+  if(q>=QUIZ.length){add('h2',`نتيجتك ${score} من ${QUIZ.length}`);add('button','أعد الاختبار').onclick=()=>{q=score=0;showQuiz()};add('button','العودة للسبورة').onclick=()=>{box.hidden=true;q=score=0};return}
+  const [text,opts]=QUIZ[q];add('h2',text);
+  let done=false;
+  [...opts].sort(()=>Math.random()-.5).forEach(o=>{const b=add('button',o);b.dir='auto';b.onclick=()=>{
+    if(done)return;done=true;
+    const good=o===opts[0];score+=good;b.className=good?'ok':'no';
+    box.querySelectorAll('button').forEach(x=>{if(x.textContent===opts[0])x.className='ok'});
+    add('button','متابعة').onclick=()=>{q++;showQuiz()};
+  }});
+}
+$('quizBtn').onclick=()=>{audio.pause();setPlaying(false);showQuiz()};
+render();
+</script>
+</body>
+</html>
